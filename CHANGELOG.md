@@ -1,0 +1,8 @@
+# Changelog
+
+## 0.2.0
+
+- The spectral gap is the smallest non-zero eigenvalue also for stalk dimensions above 1 (K4 with two components gave 0, is 4).
+- Vertex conservation checks each component. Unstable time steps are refused. `converge` means `L q` is below the tolerance.
+- `theorem_holds` comes from the measured gaps. The evolving track uses the given restrictions.
+- API: constructors and `step` return `Result`; `transport_plan` and `barycenter_flow` return `Option`. Sizes are limited.

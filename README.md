@@ -6,6 +6,26 @@
 
 ---
 
+## What it does
+
+Each vertex of a graph holds a vector. Each edge has a weight and one
+restriction map, used at both ends (so this is not a general cellular sheaf).
+The crate builds that Laplacian, runs forward-Euler diffusion, and finds the
+spectral gap (smallest non-zero eigenvalue). Sheaves are limited to 1024
+vertices times stalk dimension.
+
+```rust
+use conservation_sheaf_flow::*;
+
+let sheaf = ConservationSheaf::new(2, &Graph::complete(4)).unwrap();
+assert!((spectral_gap(&sheaf) - 4.0).abs() < 1e-9);
+
+let start = [4.0, 0.0, 0.0, 8.0, 0.0, 0.0, 0.0, 0.0];
+let mut flow = FlowState::new(2, 4, &start, 0.1);
+assert!(flow.converge(&sheaf, 1000, 1e-9));
+assert!((flow.quantities[0] - 1.0).abs() < 1e-8);
+```
+
 ## Quick Start
 
 ```bash
