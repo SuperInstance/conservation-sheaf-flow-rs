@@ -57,7 +57,11 @@ impl Graph {
         }
         let mut edges = Vec::with_capacity(n - 1);
         for i in 0..n - 1 {
-            edges.push(Edge { u: i, v: i + 1, weight: 1.0 });
+            edges.push(Edge {
+                u: i,
+                v: i + 1,
+                weight: 1.0,
+            });
         }
         Self::new(n, edges)
     }
@@ -69,9 +73,17 @@ impl Graph {
         }
         let mut edges = Vec::with_capacity(n);
         for i in 0..n - 1 {
-            edges.push(Edge { u: i, v: i + 1, weight: 1.0 });
+            edges.push(Edge {
+                u: i,
+                v: i + 1,
+                weight: 1.0,
+            });
         }
-        edges.push(Edge { u: n - 1, v: 0, weight: 1.0 });
+        edges.push(Edge {
+            u: n - 1,
+            v: 0,
+            weight: 1.0,
+        });
         Self::new(n, edges)
     }
 
@@ -81,7 +93,11 @@ impl Graph {
         let mut edges = Vec::with_capacity(m);
         for i in 0..n {
             for j in (i + 1)..n {
-                edges.push(Edge { u: i, v: j, weight: 1.0 });
+                edges.push(Edge {
+                    u: i,
+                    v: j,
+                    weight: 1.0,
+                });
             }
         }
         Self::new(n, edges)
@@ -123,13 +139,11 @@ impl ConservationSheaf {
         let d = stalk_dim;
         let m = graph.edges.len();
 
-        let restrictions: Vec<DMatrix<f64>> =
-            (0..m).map(|_| DMatrix::identity(d, d)).collect();
-        let restrictions_t: Vec<DMatrix<f64>> =
-            (0..m).map(|_| DMatrix::identity(d, d)).collect();
+        let restrictions: Vec<DMatrix<f64>> = (0..m).map(|_| DMatrix::identity(d, d)).collect();
+        let restrictions_t: Vec<DMatrix<f64>> = (0..m).map(|_| DMatrix::identity(d, d)).collect();
 
-        let N = graph.n * d;
-        let laplacian = DMatrix::zeros(N, N);
+        let total = graph.n * d;
+        let laplacian = DMatrix::zeros(total, total);
         let mut s = ConservationSheaf {
             stalk_dim: d,
             graph,
@@ -153,13 +167,12 @@ impl ConservationSheaf {
         let m = graph.edges.len();
         assert_eq!(restrictions.len(), m);
 
-        let restrictions: Vec<DMatrix<f64>> =
-            restrictions.iter().map(|r| r.clone()).collect();
+        let restrictions: Vec<DMatrix<f64>> = restrictions.to_vec();
         let restrictions_t: Vec<DMatrix<f64>> =
             restrictions.iter().map(|r| r.transpose()).collect();
 
-        let N = graph.n * d;
-        let laplacian = DMatrix::zeros(N, N);
+        let total = graph.n * d;
+        let laplacian = DMatrix::zeros(total, total);
         let mut s = ConservationSheaf {
             stalk_dim: d,
             graph,
@@ -182,7 +195,6 @@ impl ConservationSheaf {
     /// L_{vu} = -w_e * R_e^T R_e               (off-diagonal, for edge v-u)
     pub fn build_laplacian(&mut self) {
         let d = self.stalk_dim;
-        let N = self.graph.n * d;
         self.laplacian.fill(0.0);
 
         for (e_idx, edge) in self.graph.edges.iter().enumerate() {
@@ -207,39 +219,39 @@ impl ConservationSheaf {
     /// Verify conservation: check flux balance at a vertex.
     pub fn verify_conservation_at_vertex(&self, quantities: &[f64], vertex: usize) -> bool {
         let d = self.stalk_dim;
-        let n = self.graph.n;
-        let N = n * d;
+        let total = self.graph.n * d;
 
         let mut flux = 0.0;
         for i in 0..d {
             let mut lap_val = 0.0;
-            for j in 0..N {
-                lap_val += self.laplacian[(vertex * d + i, j)] * quantities[j];
+            for (j, &qj) in quantities.iter().enumerate().take(total) {
+                lap_val += self.laplacian[(vertex * d + i, j)] * qj;
             }
             flux += lap_val;
         }
         flux.abs() < 1e-9
     }
 
-    /// Check global conservation: total quantity preserved.
+    /// Check global conservation: the supplied state's total quantity per
+    /// stalk component is preserved by the flow (sum_v (L q)_{v,c} == 0).
     pub fn global_conservation_check(&self, quantities: &[f64]) -> bool {
         let d = self.stalk_dim;
         let n = self.graph.n;
-        let N = n * d;
+        let total = n * d;
+        if quantities.len() != total {
+            return false;
+        }
+
+        let q = nalgebra::DVector::from_column_slice(quantities);
+        let lq = &self.laplacian * q;
 
         for c in 0..d {
-            let mut ones = vec![0.0; N];
+            let mut rate = 0.0;
             for v in 0..n {
-                ones[v * d + c] = 1.0;
+                rate += lq[v * d + c];
             }
-            for v in 0..n {
-                let mut lap_val = 0.0;
-                for j in 0..N {
-                    lap_val += self.laplacian[(v * d + c, j)] * ones[j];
-                }
-                if lap_val.abs() > 1e-9 {
-                    return false;
-                }
+            if rate.abs() > 1e-9 {
+                return false;
             }
         }
         true
@@ -276,10 +288,10 @@ impl FlowState {
     /// One step of sheaf heat equation: dq/dt = -L q
     /// Forward Euler: q_{t+1} = q_t - dt * L * q_t
     pub fn step(&mut self, sheaf: &ConservationSheaf) {
-        let N = self.n_vertices * self.stalk_dim;
+        let total = self.n_vertices * self.stalk_dim;
         let x = nalgebra::DVector::from_column_slice(&self.quantities);
         let lq = &sheaf.laplacian * x;
-        for i in 0..N {
+        for i in 0..total {
             self.quantities[i] -= self.dt * lq[i];
         }
         self.time += self.dt;
@@ -287,16 +299,16 @@ impl FlowState {
 
     /// Iterate until steady state or max_steps. Returns true if converged.
     pub fn converge(&mut self, sheaf: &ConservationSheaf, max_steps: usize, tol: f64) -> bool {
-        let N = self.n_vertices * self.stalk_dim;
-        let mut prev = vec![0.0; N];
+        let total = self.n_vertices * self.stalk_dim;
+        let mut prev = vec![0.0; total];
 
         for _step in 0..max_steps {
             prev.copy_from_slice(&self.quantities);
             self.step(sheaf);
 
             let mut max_change = 0.0;
-            for i in 0..N {
-                let delta = (self.quantities[i] - prev[i]).abs();
+            for (&q, &p) in self.quantities.iter().zip(prev.iter()) {
+                let delta = (q - p).abs();
                 if delta > max_change {
                     max_change = delta;
                 }
@@ -402,7 +414,9 @@ pub fn eigenvalue_min(matrix: &DMatrix<f64>, iterations: usize, _tol: f64) -> f6
         return matrix[(0, 0)];
     }
 
-    let mut v: Vec<f64> = (0..n).map(|i| if i % 2 == 0 { 1.0 } else { -1.0 }).collect();
+    let mut v: Vec<f64> = (0..n)
+        .map(|i| if i % 2 == 0 { 1.0 } else { -1.0 })
+        .collect();
     let mean: f64 = v.iter().sum::<f64>() / n as f64;
     for vi in &mut v {
         *vi -= mean;
@@ -421,9 +435,7 @@ pub fn eigenvalue_min(matrix: &DMatrix<f64>, iterations: usize, _tol: f64) -> f6
 
     for _it in 0..iterations {
         let data = matrix.data.as_slice();
-        for i in 0..n * n {
-            acopy[i] = data[i];
-        }
+        acopy[..n * n].copy_from_slice(&data[..n * n]);
         for i in 0..n {
             acopy[i * n + i] += shift;
         }
@@ -450,7 +462,10 @@ pub fn eigenvalue_min(matrix: &DMatrix<f64>, iterations: usize, _tol: f64) -> f6
 
 /// Compute k smallest eigenvalues via inverse iteration and deflation.
 pub fn eigenvalues_k_smallest(
-    matrix: &DMatrix<f64>, k: usize, iterations: usize, tol: f64,
+    matrix: &DMatrix<f64>,
+    k: usize,
+    iterations: usize,
+    tol: f64,
 ) -> Vec<f64> {
     let n = matrix.nrows();
     let mut eigs = vec![0.0; k];
@@ -468,8 +483,9 @@ pub fn eigenvalues_k_smallest(
     let mut evecs: Vec<Vec<f64>> = Vec::new();
 
     {
-        let mut v: Vec<f64> =
-            (0..n).map(|i| if i % 2 == 0 { 1.0 } else { -1.0 }).collect();
+        let mut v: Vec<f64> = (0..n)
+            .map(|i| if i % 2 == 0 { 1.0 } else { -1.0 })
+            .collect();
         let mean: f64 = v.iter().sum::<f64>() / n as f64;
         for vi in &mut v {
             *vi -= mean;
@@ -487,9 +503,7 @@ pub fn eigenvalues_k_smallest(
 
         for _it in 0..iterations {
             let data = matrix.data.as_slice();
-            for i in 0..n * n {
-                acopy[i] = data[i];
-            }
+            acopy[..n * n].copy_from_slice(&data[..n * n]);
             for i in 0..n {
                 acopy[i * n + i] += shift;
             }
@@ -539,9 +553,7 @@ pub fn eigenvalues_k_smallest(
 
         for _it in 0..iterations {
             let data = matrix.data.as_slice();
-            for i in 0..n * n {
-                acopy[i] = data[i];
-            }
+            acopy[..n * n].copy_from_slice(&data[..n * n]);
             for i in 0..n {
                 acopy[i * n + i] -= target_shift;
             }
@@ -587,9 +599,9 @@ pub fn spectral_gap(sheaf: &ConservationSheaf) -> f64 {
 
 /// Wasserstein-like cost between two flow states (Euclidean).
 pub fn transport_cost(a: &FlowState, b: &FlowState) -> f64 {
-    let N = a.n_vertices * a.stalk_dim;
+    let total = a.n_vertices * a.stalk_dim;
     let mut cost = 0.0;
-    for i in 0..N {
+    for i in 0..total {
         let d = a.quantities[i] - b.quantities[i];
         cost += d * d;
     }
@@ -640,17 +652,20 @@ pub fn transport_plan(src: &FlowState, dst: &FlowState) -> Vec<f64> {
 
 /// Barycenter: find flow state minimizing total transport cost to targets.
 pub fn barycenter_flow(targets: &[&FlowState]) -> FlowState {
-    assert!(!targets.is_empty(), "barycenter requires at least one target");
+    assert!(
+        !targets.is_empty(),
+        "barycenter requires at least one target"
+    );
 
     let n = targets[0].n_vertices;
     let d = targets[0].stalk_dim;
-    let N = n * d;
+    let total = n * d;
     let k = targets.len() as f64;
 
-    let mut avg = vec![0.0; N];
+    let mut avg = vec![0.0; total];
     for t in targets {
-        for i in 0..N {
-            avg[i] += t.quantities[i];
+        for (avg_i, &q_i) in avg.iter_mut().zip(t.quantities.iter()) {
+            *avg_i += q_i;
         }
     }
     for ai in &mut avg {
@@ -680,7 +695,9 @@ pub struct SpectralEvolution {
 /// THEOREM: For a static conservation sheaf flow on a connected graph,
 /// the spectral gap of the sheaf Laplacian is non-decreasing.
 pub fn track_spectral_gap(
-    sheaf: &ConservationSheaf, initial: &FlowState, n_steps: usize,
+    sheaf: &ConservationSheaf,
+    initial: &FlowState,
+    n_steps: usize,
 ) -> SpectralEvolution {
     let theorem_holds = sheaf.is_static;
     let violation_step = if sheaf.is_static { None } else { Some(0) };
@@ -692,7 +709,7 @@ pub fn track_spectral_gap(
     let mut spectral_gaps = Vec::with_capacity(n_steps);
     let mut entropies = Vec::with_capacity(n_steps);
 
-    for t in 0..n_steps {
+    for _ in 0..n_steps {
         time_points.push(fs.time);
         spectral_gaps.push(gap);
         entropies.push(fs.entropy());
@@ -711,7 +728,9 @@ pub fn track_spectral_gap(
 
 /// Track spectral gap for an evolving sheaf (EXPERIMENTAL — not a proven theorem).
 pub fn track_spectral_gap_evolving(
-    sheaf_template: &ConservationSheaf, initial: &FlowState, n_steps: usize,
+    sheaf_template: &ConservationSheaf,
+    initial: &FlowState,
+    n_steps: usize,
 ) -> SpectralEvolution {
     let mut theorem_holds = true;
     let mut violation_step = None;
@@ -727,9 +746,9 @@ pub fn track_spectral_gap_evolving(
     for t in 0..n_steps {
         time_points.push(fs.time);
 
-        let N = fs.n_vertices * fs.stalk_dim;
+        let total = fs.n_vertices * fs.stalk_dim;
         let energy: f64 =
-            fs.quantities.iter().map(|x| x * x).sum::<f64>().sqrt() / (N as f64).sqrt();
+            fs.quantities.iter().map(|x| x * x).sum::<f64>().sqrt() / (total as f64).sqrt();
         let scale = 1.0 + 0.1 * energy;
 
         for e in 0..s.graph.edges.len() {
@@ -742,11 +761,9 @@ pub fn track_spectral_gap_evolving(
         spectral_gaps.push(gap);
         entropies.push(fs.entropy());
 
-        if t > 0 && spectral_gaps[t] < spectral_gaps[t - 1] - 1e-10 {
-            if theorem_holds {
-                theorem_holds = false;
-                violation_step = Some(t);
-            }
+        if t > 0 && spectral_gaps[t] < spectral_gaps[t - 1] - 1e-10 && theorem_holds {
+            theorem_holds = false;
+            violation_step = Some(t);
         }
 
         fs.step(&s);
@@ -770,7 +787,11 @@ pub fn verify_non_decreasing_gap(ev: &SpectralEvolution) -> bool {
 /// Compute critical time: when gap stops changing significantly.
 pub fn compute_critical_time(ev: &SpectralEvolution) -> f64 {
     if ev.n_steps < 2 {
-        return if ev.n_steps > 0 { ev.time_points[0] } else { 0.0 };
+        return if ev.n_steps > 0 {
+            ev.time_points[0]
+        } else {
+            0.0
+        };
     }
 
     for t in 1..ev.n_steps {
@@ -823,10 +844,26 @@ mod tests {
     #[test]
     fn test_graph_tree() {
         let edges = vec![
-            Edge { u: 0, v: 1, weight: 1.0 },
-            Edge { u: 0, v: 2, weight: 1.0 },
-            Edge { u: 0, v: 3, weight: 1.0 },
-            Edge { u: 1, v: 4, weight: 1.0 },
+            Edge {
+                u: 0,
+                v: 1,
+                weight: 1.0,
+            },
+            Edge {
+                u: 0,
+                v: 2,
+                weight: 1.0,
+            },
+            Edge {
+                u: 0,
+                v: 3,
+                weight: 1.0,
+            },
+            Edge {
+                u: 1,
+                v: 4,
+                weight: 1.0,
+            },
         ];
         let g = Graph::tree(5, &edges);
         assert_eq!(g.n, 5);
@@ -855,11 +892,11 @@ mod tests {
     fn test_sheaf_laplacian_structure() {
         let g = Graph::path(3);
         let s = ConservationSheaf::new(1, &g);
-        let L = &s.laplacian;
-        assert!((L[(0, 0)] - 1.0).abs() < 1e-12);
-        assert!((L[(0, 1)] + 1.0).abs() < 1e-12);
-        assert!((L[(1, 1)] - 2.0).abs() < 1e-12);
-        assert!((L[(2, 2)] - 1.0).abs() < 1e-12);
+        let l = &s.laplacian;
+        assert!((l[(0, 0)] - 1.0).abs() < 1e-12);
+        assert!((l[(0, 1)] + 1.0).abs() < 1e-12);
+        assert!((l[(1, 1)] - 2.0).abs() < 1e-12);
+        assert!((l[(2, 2)] - 1.0).abs() < 1e-12);
     }
 
     #[test]
@@ -868,6 +905,37 @@ mod tests {
         let s = ConservationSheaf::new(1, &g);
         let q = vec![1.0, 2.0, 3.0, 4.0];
         assert!(s.global_conservation_check(&q));
+    }
+
+    #[test]
+    fn test_global_conservation_check_uses_supplied_state() {
+        let g = Graph::path(4);
+        let s = ConservationSheaf::new(2, &g);
+        let mut q = vec![0.0; 8];
+        q[0] = 1.5;
+        q[2] = -0.5;
+        q[5] = 3.0;
+        q[7] = 2.0;
+        assert!(s.global_conservation_check(&q), "valid conservative state");
+        // The check must validate the supplied state, not ignore it.
+        assert!(
+            !s.global_conservation_check(&[1.0, 2.0]),
+            "wrong length rejected"
+        );
+    }
+
+    #[test]
+    fn test_global_conservation_with_scaled_restrictions() {
+        let g = Graph::path(3);
+        let restrictions: Vec<DMatrix<f64>> = (0..g.edges.len())
+            .map(|_| DMatrix::from_diagonal(&nalgebra::DVector::from_vec(vec![2.0, 0.5])))
+            .collect();
+        let s = ConservationSheaf::with_restrictions(2, &g, &restrictions);
+        let q = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        assert!(
+            s.global_conservation_check(&q),
+            "total preserved per component"
+        );
     }
 
     #[test]
@@ -1020,7 +1088,7 @@ mod tests {
         let a = FlowState::new(1, 2, &q1, 0.01);
         let b = FlowState::new(1, 2, &q2, 0.01);
         let plan = transport_plan(&a, &b);
-        assert!(plan[0 * 2 + 1] > 0.0, "transport from 0 to 1");
+        assert!(plan[1] > 0.0, "transport from 0 to 1");
     }
 
     #[test]
@@ -1059,11 +1127,31 @@ mod tests {
     #[test]
     fn test_theorem_tree() {
         let edges = vec![
-            Edge { u: 0, v: 1, weight: 1.0 },
-            Edge { u: 0, v: 2, weight: 1.0 },
-            Edge { u: 0, v: 3, weight: 1.0 },
-            Edge { u: 1, v: 4, weight: 1.0 },
-            Edge { u: 1, v: 5, weight: 1.0 },
+            Edge {
+                u: 0,
+                v: 1,
+                weight: 1.0,
+            },
+            Edge {
+                u: 0,
+                v: 2,
+                weight: 1.0,
+            },
+            Edge {
+                u: 0,
+                v: 3,
+                weight: 1.0,
+            },
+            Edge {
+                u: 1,
+                v: 4,
+                weight: 1.0,
+            },
+            Edge {
+                u: 1,
+                v: 5,
+                weight: 1.0,
+            },
         ];
         let g = Graph::tree(6, &edges);
         let s = ConservationSheaf::new(1, &g);
@@ -1103,7 +1191,10 @@ mod tests {
         q[4] = 2.0;
         let fs = FlowState::new(3, 4, &q, 0.01);
         let ev = track_spectral_gap(&s, &fs, 50);
-        assert!(verify_non_decreasing_gap(&ev), "THEOREM HOLDS on path(4) stalk_dim=3");
+        assert!(
+            verify_non_decreasing_gap(&ev),
+            "THEOREM HOLDS on path(4) stalk_dim=3"
+        );
     }
 
     // ── Critical time tests ──
@@ -1125,7 +1216,10 @@ mod tests {
     fn test_single_vertex() {
         let g = Graph::path(1);
         let s = ConservationSheaf::new(1, &g);
-        assert!((s.laplacian[(0, 0)]).abs() < 1e-12, "L is zero for single vertex");
+        assert!(
+            (s.laplacian[(0, 0)]).abs() < 1e-12,
+            "L is zero for single vertex"
+        );
 
         let q = vec![5.0];
         let mut fs = FlowState::new(1, 1, &q, 0.01);
@@ -1162,7 +1256,10 @@ mod tests {
             fs.step(&s);
         }
         for i in 0..4 {
-            assert!((fs.quantities[i] - 1.0).abs() < 0.01, "uniform stays uniform");
+            assert!(
+                (fs.quantities[i] - 1.0).abs() < 0.01,
+                "uniform stays uniform"
+            );
         }
     }
 
@@ -1210,7 +1307,7 @@ mod tests {
         let q = vec![1.0, 0.0, 0.0, 1.0];
         let fs = FlowState::new(2, 2, &q, 0.01);
         let e = fs.entropy();
-        assert!(e >= 0.0 && e <= 1.0, "entropy in [0,1]");
+        assert!((0.0..=1.0).contains(&e), "entropy in [0,1]");
     }
 
     #[test]
@@ -1287,13 +1384,15 @@ mod tests {
     fn test_with_restrictions_non_identity() {
         // Create a sheaf with scaled identity restrictions
         let g = Graph::path(3);
-        let d = 1;
         let restrictions: Vec<DMatrix<f64>> = (0..g.edges.len())
             .map(|_| DMatrix::from_diagonal(&nalgebra::DVector::from_vec(vec![2.0])))
             .collect();
         let s = ConservationSheaf::with_restrictions(1, &g, &restrictions);
         // With scaled restrictions, Laplacian blocks get scaled by 4 (R^T R = 4)
-        assert!((s.laplacian[(0, 0)] - 4.0).abs() < 1e-12, "scaled L[0][0]=4");
+        assert!(
+            (s.laplacian[(0, 0)] - 4.0).abs() < 1e-12,
+            "scaled L[0][0]=4"
+        );
     }
 
     #[test]
@@ -1335,7 +1434,10 @@ mod tests {
         let q = vec![0.0; 5];
         let fs = FlowState::new(1, 5, &q, 0.01);
         let ev = track_spectral_gap(&s, &fs, 50);
-        assert!(verify_non_decreasing_gap(&ev), "THEOREM HOLDS on zero initial");
+        assert!(
+            verify_non_decreasing_gap(&ev),
+            "THEOREM HOLDS on zero initial"
+        );
     }
 
     #[test]
@@ -1353,8 +1455,10 @@ mod tests {
             fs.step(&s);
         }
         let total_after: f64 = fs.quantities.iter().sum();
-        assert!((total_before - total_after).abs() < 0.01,
-                "total preserved for multidimensional flow");
+        assert!(
+            (total_before - total_after).abs() < 0.01,
+            "total preserved for multidimensional flow"
+        );
     }
 
     #[test]
@@ -1382,7 +1486,10 @@ mod tests {
         for _ in 0..10 {
             fs.step(&s);
         }
-        assert!((fs.time - 1.0).abs() < 1e-12, "time = 1.0 after 10 steps at dt=0.1");
+        assert!(
+            (fs.time - 1.0).abs() < 1e-12,
+            "time = 1.0 after 10 steps at dt=0.1"
+        );
     }
 
     #[test]
@@ -1400,8 +1507,12 @@ mod tests {
         let s = ConservationSheaf::new(2, &g);
         for i in 0..10 {
             for j in 0..10 {
-                assert!((s.laplacian[(i, j)] - s.laplacian[(j, i)]).abs() < 1e-12,
-                        "L symmetric at ({},{})", i, j);
+                assert!(
+                    (s.laplacian[(i, j)] - s.laplacian[(j, i)]).abs() < 1e-12,
+                    "L symmetric at ({},{})",
+                    i,
+                    j
+                );
             }
         }
     }
@@ -1421,7 +1532,11 @@ mod tests {
         let g = Graph::path(4);
         let s = ConservationSheaf::new(2, &g);
         for i in 0..8 {
-            assert!(s.laplacian[(i, i)] >= -1e-12, "diagonal entry {} non-negative", i);
+            assert!(
+                s.laplacian[(i, i)] >= -1e-12,
+                "diagonal entry {} non-negative",
+                i
+            );
         }
     }
 
@@ -1444,8 +1559,10 @@ mod tests {
             fs.step(&s);
         }
         let total_after: f64 = fs.quantities.iter().sum();
-        assert!((total_before - total_after).abs() < 0.01,
-                "total preserved (includes negative)");
+        assert!(
+            (total_before - total_after).abs() < 0.01,
+            "total preserved (includes negative)"
+        );
     }
 
     #[test]
@@ -1465,7 +1582,10 @@ mod tests {
         let s = ConservationSheaf::new(1, &g);
         let eigs = eigenvalues_k_smallest(&s.laplacian, 3, 200, 1e-10);
         let gap_direct = spectral_gap(&s);
-        assert!((eigs[1] - gap_direct).abs() < 1e-6, "k_smallest matches direct");
+        assert!(
+            (eigs[1] - gap_direct).abs() < 1e-6,
+            "k_smallest matches direct"
+        );
     }
 
     #[test]
