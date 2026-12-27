@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+Hardening release: version 0.2.0->0.2.1; README related-crates cross-links; CI: fmt + clippy --all-targets + timeout/concurrency caps.
+
 ## 0.2.0
 
 - The spectral gap is the smallest non-zero eigenvalue also for stalk dimensions above 1 (K4 with two components gave 0, is 4).

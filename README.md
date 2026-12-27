@@ -68,6 +68,11 @@ Part of the [SuperInstance](https://github.com/SuperInstance) fleet ecosystem �
 - [🧮 constraint-tminus-bridge](https://github.com/SuperInstance/constraint-tminus-bridge) — Constraint networks for agent alignment
 - [🎻 symphony-orchestrator](https://github.com/SuperInstance/symphony-orchestrator) — Full stack orchestrator
 
+## Related crates
+
+- [edge-conservation](https://crates.io/crates/edge-conservation) — Conservation-law verification for edge deployment (no_std, small binary)
+- [heat-spectral](https://crates.io/crates/heat-spectral) — Heat diffusion on graphs — equilibration time, spectral filtering, Fiedler value
+
 ## License
 
 MIT
