@@ -1167,11 +1167,8 @@ mod tests {
         for _ in 0..10 {
             fs.step(&s).unwrap();
         }
-        for i in 0..4 {
-            assert!(
-                (fs.quantities[i] - 1.0).abs() < 0.01,
-                "uniform stays uniform"
-            );
+        for q in &fs.quantities {
+            assert!((q - 1.0).abs() < 0.01, "uniform stays uniform");
         }
     }
 
@@ -1195,8 +1192,8 @@ mod tests {
         for _ in 0..10 {
             fs.step(&s).unwrap();
         }
-        for i in 0..3 {
-            assert!(fs.quantities[i].abs() < 1e-12, "zero stays zero");
+        for q in &fs.quantities {
+            assert!(q.abs() < 1e-12, "zero stays zero");
         }
     }
 
@@ -1404,8 +1401,8 @@ mod tests {
     fn test_adjacency_structure() {
         let g = Graph::cycle(4);
         // Each vertex in cycle(4) has 2 incident edges
-        for v in 0..4 {
-            assert_eq!(g.adj[v].len(), 2, "vertex {} has 2 incident edges", v);
+        for (v, adj) in g.adj.iter().enumerate() {
+            assert_eq!(adj.len(), 2, "vertex {} has 2 incident edges", v);
         }
     }
 
