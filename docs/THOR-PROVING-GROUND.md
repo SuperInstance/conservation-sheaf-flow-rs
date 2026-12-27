@@ -34,3 +34,20 @@ Same harness, same deterministic values to all 10 printed decimals (gaps and
 checksums identical row for row). Timings comparable: path-256 162 ms,
 cycle-256 169 ms, complete-128 24 ms, path-max 37 ms. Full test suite
 (60 unit + 3 integration + 1 doc-test) passes on both machines.
+
+## GPU arm (Thor, 2026-12-26 evening) — round 1 found a harness bug
+
+Batched graph-Laplacian spectra (float64 `eigvalsh`) on the Jetson AGX
+Thor GPU, harness `thor_math_queue.py` in freecps-rs `gpu/`
+(`exp_sheaf`), receipts `~/thor-gpu-math/results.jsonl` on the Thor.
+
+Round 1 throughput: 512 graphs of n=256 in 5.77 s (88.8 graphs/s),
+128 of n=512 in 3.30 s, 16 of n=1024 in 1.19 s; trace vs eigenvalue-sum
+agreed to <=4.4e-16 relative. **But round 1's sparsity mask was
+asymmetric**, so the "Laplacians" were not symmetric PSD: lambda_0 up to
+1.14, negative Fiedler means, ~0.5% negative eigenvalues. That is a
+harness bug, not a crate result — the mask is now symmetrized and the
+queue re-runs this arm every round; corrected spectra supersede these
+numbers. The invariant that did hold (trace = sum of eigenvalues to
+roundoff) is recorded because it is what localized the bug to the
+input construction rather than the eigensolver.
