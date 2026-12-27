@@ -16,6 +16,7 @@
 //! may decrease. This is EXPERIMENTAL — the non-decreasing gap theorem
 //! does NOT hold for evolving sheaves.
 
+#![forbid(unsafe_code)]
 use nalgebra::DMatrix;
 
 /// Largest sheaf Laplacian (vertices times stalk dimension) accepted.
