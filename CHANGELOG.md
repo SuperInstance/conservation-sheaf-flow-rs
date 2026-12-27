@@ -6,3 +6,4 @@
 - Vertex conservation checks each component. Unstable time steps are refused. `converge` means `L q` is below the tolerance.
 - `theorem_holds` comes from the measured gaps. The evolving track uses the given restrictions.
 - API: constructors and `step` return `Result`; `transport_plan` and `barycenter_flow` return `Option`. Sizes are limited.
+- Metadata completed (keywords, categories, documentation, readme), `examples/diffusion.rs` and a scale harness added; measured on the Jetson AGX Thor in `docs/THOR-PROVING-GROUND.md`.
