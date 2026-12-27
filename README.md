@@ -26,6 +26,26 @@ assert!(flow.converge(&sheaf, 1000, 1e-9));
 assert!((flow.quantities[0] - 1.0).abs() < 1e-8);
 ```
 
+## Install
+
+```toml
+[dependencies]
+conservation-sheaf-flow = "0.2"
+```
+
+## Example
+
+```bash
+cargo run --example diffusion     # K4 diffusion, totals conserved
+cargo run --release --example scale_bench  # scale/timing harness
+```
+
+Measured scale results: [docs/THOR-PROVING-GROUND.md](docs/THOR-PROVING-GROUND.md).
+
+Pairs with [edge-conservation](https://crates.io/crates/edge-conservation):
+diffuse quantities here, then audit the conserved totals there
+(`verify_conservation`) on an edge device.
+
 ## Quick Start
 
 ```bash
