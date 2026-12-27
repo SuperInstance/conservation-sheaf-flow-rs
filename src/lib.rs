@@ -63,7 +63,7 @@ pub struct Edge {
 pub struct Graph {
     pub n: usize,
     pub edges: Vec<Edge>,
-    /// adj[v] = list of edge indices incident to vertex v
+    /// adj\[v\] = list of edge indices incident to vertex v
     pub adj: Vec<Vec<usize>>,
 }
 
@@ -414,7 +414,7 @@ impl FlowState {
         false
     }
 
-    /// Shannon entropy of flow state (per-vertex average, normalized to [0,1]).
+    /// Shannon entropy of flow state (per-vertex average, normalized to \[0,1\]).
     pub fn entropy(&self) -> f64 {
         let n = self.n_vertices;
         let d = self.stalk_dim;
