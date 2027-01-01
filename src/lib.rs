@@ -16,6 +16,7 @@
 //! may decrease. This is EXPERIMENTAL — the non-decreasing gap theorem
 //! does NOT hold for evolving sheaves.
 
+#![forbid(unsafe_code)]
 use nalgebra::DMatrix;
 
 /// Largest sheaf Laplacian (vertices times stalk dimension) accepted.
@@ -63,7 +64,7 @@ pub struct Edge {
 pub struct Graph {
     pub n: usize,
     pub edges: Vec<Edge>,
-    /// adj[v] = list of edge indices incident to vertex v
+    /// adj\[v\] = list of edge indices incident to vertex v
     pub adj: Vec<Vec<usize>>,
 }
 
@@ -414,7 +415,7 @@ impl FlowState {
         false
     }
 
-    /// Shannon entropy of flow state (per-vertex average, normalized to [0,1]).
+    /// Shannon entropy of flow state (per-vertex average, normalized to \[0,1\]).
     pub fn entropy(&self) -> f64 {
         let n = self.n_vertices;
         let d = self.stalk_dim;
@@ -1167,11 +1168,8 @@ mod tests {
         for _ in 0..10 {
             fs.step(&s).unwrap();
         }
-        for i in 0..4 {
-            assert!(
-                (fs.quantities[i] - 1.0).abs() < 0.01,
-                "uniform stays uniform"
-            );
+        for q in &fs.quantities {
+            assert!((q - 1.0).abs() < 0.01, "uniform stays uniform");
         }
     }
 
@@ -1195,8 +1193,8 @@ mod tests {
         for _ in 0..10 {
             fs.step(&s).unwrap();
         }
-        for i in 0..3 {
-            assert!(fs.quantities[i].abs() < 1e-12, "zero stays zero");
+        for q in &fs.quantities {
+            assert!(q.abs() < 1e-12, "zero stays zero");
         }
     }
 
@@ -1404,8 +1402,8 @@ mod tests {
     fn test_adjacency_structure() {
         let g = Graph::cycle(4);
         // Each vertex in cycle(4) has 2 incident edges
-        for v in 0..4 {
-            assert_eq!(g.adj[v].len(), 2, "vertex {} has 2 incident edges", v);
+        for (v, adj) in g.adj.iter().enumerate() {
+            assert_eq!(adj.len(), 2, "vertex {} has 2 incident edges", v);
         }
     }
 

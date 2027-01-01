@@ -2,7 +2,7 @@
 exclude = ["AGENT.md", "CLAUDE.md", "memory/", "target/", ".github/"]
 license = "MIT"
 name = "conservation-sheaf-flow"
-version = "0.2.0"
+version = "0.2.3"
 edition = "2021"
 description = "Vector diffusion on a graph with one restriction map per edge, with spectral gap and conservation checks"
 repository = "https://github.com/SuperInstance/conservation-sheaf-flow-rs"
